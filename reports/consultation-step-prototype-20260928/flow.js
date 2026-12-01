@@ -1152,7 +1152,7 @@
       return;
     }
     if (answers.type === '주거 공간' && key === '4') {
-      renderApartmentArea(question, target, addressDetail);
+      renderResidentialArea(question, target, addressDetail);
       return;
     }
     if (type === 'schedule') {
@@ -1368,7 +1368,7 @@
         clearPlan(); lookupRun++; addressLookupRun++;
         delete answers.apartmentSelected; delete answers.apartmentQuery; delete answers.dong; delete answers.apartmentAddress;
         delete answers.addressBuildingName;
-        if (answers.type === '주거 공간') delete answers.responses['4'];
+        if (answers.type === '주거 공간' && response(question)) delete answers.responses['4'];
         lookup = { status: 'ready', candidates: [], source: 'none' };
       }
       answers.responses[key] = input.value;
@@ -1415,13 +1415,6 @@
     return entry.promise;
   }
 
-  function loadApartmentPlans(id) {
-    return loadApartmentPlanData(id).then(plans => [...new Set(plans.map(plan => String(plan.type || '').trim()))]
-      .map(type => ({ type, area: Number.parseFloat(type.replace(/,/g, '')) }))
-      .filter(plan => /㎡|m²|m2/i.test(plan.type) && plan.area > 0)
-      .sort((a, b) => a.area - b.area || a.type.localeCompare(b.type)));
-  }
-
   function areaUnitControl(key, redraw) {
     const group = el('fieldset', 'area-unit'); group.id = 'area-unit';
     group.appendChild(el('legend', 'field-label', '면적 단위'));
@@ -1440,87 +1433,54 @@
     return { label: group, value };
   }
 
-  function manualAreaField(question, target, unit, options = {}) {
+  function manualAreaField(question, target, unit) {
     const key = String(question.id);
+    const residential = key === '4';
     const label = el('div', 'field area-manual');
-    const title = el('label', 'field-label'); label.appendChild(title);
-    const input = el('input', 'question-input'); input.id = 'answer-' + key;
+    const title = el('label', 'field-label');
+    const input = el('input', 'question-input');
+    input.id = 'answer-' + key;
     input.required = !!question.isRequired;
-    input.type = options.confirm ? 'text' : 'number'; input.min = '0'; input.step = 'any'; input.inputMode = 'decimal';
+    input.type = 'number';
+    input.min = '0';
+    input.step = 'any';
+    input.inputMode = 'decimal';
     input.setAttribute('aria-describedby', 'form-error');
     title.htmlFor = input.id;
-    const error = el('p', 'error area-manual-error'); error.id = 'area-manual-error-' + key;
-    error.setAttribute('role', 'alert'); error.hidden = true;
-    function clearManualError() {
-      error.hidden = true; error.textContent = '';
-      input.removeAttribute('aria-invalid'); input.setAttribute('aria-describedby', 'form-error');
-    }
-    function canonicalValue() {
-      const raw = input.value.trim();
-      if (!/^\d+(?:\.\d+)?$/.test(raw) || !Number.isFinite(Number(raw)) || Number(raw) <= 0) return '';
-      const value = Number(raw);
-      return unit() === 'sqm' ? String(Math.round(value / 3.305785 * 1000000) / 1000000) : String(value);
-    }
-    let pendingValue = null;
+    label.appendChild(title);
+    label.appendChild(input);
+
     function redraw() {
-      pendingValue = null; input.removeAttribute('data-unconfirmed');
       const sqm = unit() === 'sqm';
-      title.textContent = (key === 'area' ? '실면적' : '공급면적 직접 입력') + (sqm ? ' (㎡)' : ' (평)');
-      input.placeholder = sqm ? '예: 112.4' : '예: 34';
+      title.textContent = residential ? '공급면적 (평)' : sqm ? '실면적 (㎡)' : '실면적 (평)';
+      input.placeholder = residential ? '공급평수' : sqm ? '예: 112.4' : '예: 34';
       const value = answers.responses[key];
-      input.value = value ? String(Math.round(Number(value) * (sqm ? 3.305785 : 1) * 10000) / 10000) : '';
-      clearManualError();
+      input.value = value ? (residential ? String(value) : String(Math.round(Number(value) * (sqm ? 3.305785 : 1) * 10000) / 10000)) : '';
     }
-    function changeUnit(next, previous) {
-      if (!options.confirm || pendingValue === null) { redraw(); return; }
-      const sqm = next === 'sqm';
-      title.textContent = (key === 'area' ? '실면적' : '공급면적 직접 입력') + (sqm ? ' (㎡)' : ' (평)');
-      input.placeholder = sqm ? '예: 112.4' : '예: 34';
-      const raw = Number(pendingValue);
-      if (Number.isFinite(raw) && raw > 0) {
-        const canonical = previous === 'sqm' ? raw / 3.305785 : raw;
-        input.value = String(Math.round(canonical * (next === 'sqm' ? 3.305785 : 1) * 10000) / 10000);
-        pendingValue = input.value;
-      }
-      clearManualError();
-    }
+
     input.addEventListener('keydown', event => {
       if (['e', 'E', '+', '-'].includes(event.key)) event.preventDefault();
     });
     input.addEventListener('input', () => {
-      clearManualError(); clearError();
-      if (options.confirm) {
-        const parts = input.value.replace(/[^\d.]/g, '').split('.');
-        input.value = parts.shift() + (parts.length ? '.' + parts.join('') : '');
-        pendingValue = input.value; input.setAttribute('data-unconfirmed', 'true');
-        return;
+      clearError();
+      const raw = input.value.trim();
+      const value = Number(raw);
+      if (/^\d+(?:\.\d+)?$/.test(raw) && Number.isFinite(value) && value > 0) {
+        answers.responses[key] = unit() === 'sqm'
+          ? String(Math.round(value / 3.305785 * 1000000) / 1000000) : String(value);
+      } else {
+        answers.responses[key] = raw;
       }
-      const canonical = canonicalValue();
-      answers.responses[key] = input.value === '' ? '' : canonical || input.value;
+      if (residential) {
+        delete answers.planAreaAuto;
+        delete answers.planAreaValue;
+        delete answers.planAreaSource;
+      }
     });
-    if (options.confirm) {
-      const inputRow = el('div', 'area-confirm-row');
-      const confirm = el('button', 'area-confirm', '선택'); confirm.type = 'button';
-      confirm.id = 'answer-' + key + '-confirm';
-      confirm.addEventListener('click', () => {
-        const canonical = canonicalValue();
-        if (!canonical) {
-          error.textContent = '0보다 큰 숫자로 공급면적을 입력해 주세요.'; error.hidden = false;
-          input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', error.id + ' form-error');
-          input.focus(); return;
-        }
-        answers.responses[key] = canonical;
-        pendingValue = null; input.removeAttribute('data-unconfirmed');
-        clearManualError(); clearError(); saveDraft(); redraw();
-      });
-      input.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.isComposing) return;
-        event.preventDefault(); confirm.click();
-      });
-      inputRow.appendChild(input); inputRow.appendChild(confirm); label.appendChild(inputRow); label.appendChild(error);
-    } else label.appendChild(input);
-    target.appendChild(label); redraw();
-    return { label, input, redraw, changeUnit, hasPending: () => pendingValue !== null, error };
+
+    target.appendChild(label);
+    redraw();
+    return { redraw };
   }
 
   function renderManualArea(question, target, addressDetail) {
@@ -1535,136 +1495,9 @@
     target.appendChild(panel);
   }
 
-  function renderApartmentArea(question, target, addressDetail) {
-    const panel = el('div', 'apartment-area'); target.appendChild(panel);
-    const status = el('p', 'hint apartment-status'); status.id = 'apartment-area-status'; status.setAttribute('role', 'status');
-    const results = el('div', 'search-results');
-    const selectedLabel = el('div', 'field apartment-name-field'); selectedLabel.hidden = true;
-    selectedLabel.appendChild(el('span', 'field-label', '아파트명'));
-    const selected = el('p', 'selected-apartment apartment-name'); selectedLabel.appendChild(selected);
-    function setStatus(message, loading = false) {
-      panel.setAttribute('aria-busy', String(loading));
-      status.className = 'hint apartment-status' + (loading ? ' is-loading' : '');
-      status.replaceChildren();
-      if (loading) { const spinner = el('span', 'loading-spinner'); spinner.setAttribute('aria-hidden', 'true'); status.appendChild(spinner); }
-      status.appendChild(el('span', null, message));
-    }
-    let plans = [];
-    let manual;
-    const unit = areaUnitControl('4', (next, previous) => manual.changeUnit(next, previous));
-    const row = el('div', 'detail-area-row apartment-selection-row');
-    row.appendChild(selectedLabel);
-    const areaLabel = el('label', 'field');
-    areaLabel.appendChild(el('span', 'field-label', '공급평형 선택'));
-    const select = el('select', 'question-input'); select.id = 'apartment-area'; select.required = !!question.isRequired;
-    select.setAttribute('aria-describedby', status.id);
-    areaLabel.appendChild(select); row.appendChild(areaLabel); panel.appendChild(row);
-    if (addressDetail) panel.appendChild(addressDetail);
-    const manualPanel = el('div', 'area-manual-panel');
-    manualPanel.appendChild(unit.label);
-    manual = manualAreaField(question, manualPanel, unit.value, { confirm: true });
-    panel.appendChild(manualPanel);
-    panel.appendChild(status); panel.appendChild(results);
-    let run = 0;
-    let manualChosen = !answers.planAreaAuto && (!answers.apartmentSelected || !!answers.responses['4']);
-    const active = () => panel.isConnected !== false && current === 'contact' && answers.type === '주거 공간' && !submitting && !pendingBody;
-    function showOptions() {
-      select.replaceChildren();
-      const placeholder = el('option', null, '평형을 선택해 주세요'); placeholder.value = ''; select.appendChild(placeholder);
-      const shown = plans.slice();
-      if (answers.planAreaAuto && answers.planAreaSource && !shown.some(plan => plan.type === answers.planAreaSource)) {
-        const area = Number.parseFloat(answers.planAreaSource.replace(/,/g, ''));
-        if (area > 0) shown.push({ type: answers.planAreaSource, area, saved: true });
-      }
-      shown.forEach(plan => {
-        const value = Math.round(plan.area / 3.305785 * 10) / 10;
-        const text = '약 ' + value + '평 (' + plan.type + ')';
-        const option = el('option', null, text + (plan.saved ? ' · 저장한 선택' : '')); option.value = plan.type;
-        select.appendChild(option);
-      });
-      const other = el('option', null, '기타 (직접 입력)'); other.value = 'other'; select.appendChild(other);
-      select.value = answers.planAreaAuto && shown.some(plan => plan.type === answers.planAreaSource)
-        ? answers.planAreaSource : manualChosen ? 'other' : '';
-      manualPanel.hidden = select.value !== 'other';
-      selectedLabel.hidden = !answers.apartmentSelected;
-      selected.textContent = answers.apartmentSelected ? answers.apartmentSelected[0] : '';
-    }
-    async function showPlans(row) {
-      const request = ++run;
-      if (answers.apartmentSelected?.[1] !== row[1]) {
-        const pendingManual = manual.hasPending();
-        const keepManual = manualChosen && !answers.planAreaAuto && (!!answers.responses['4'] || pendingManual);
-        clearPlan(); if (!keepManual) delete answers.responses['4'];
-        delete answers.dong; manualChosen = !!keepManual; if (!pendingManual) manual.redraw();
-      }
-      answers.apartmentSelected = row; answers.apartmentQuery = row[0];
-      answers.apartmentAddress = answers.responses['15'];
-      plans = []; results.replaceChildren(); showOptions(); saveDraft();
-      setStatus('주소에서 찾은 아파트의 평형을 불러오고 있어요. 기타로 직접 입력할 수도 있습니다.', true);
-      try {
-        const loaded = await loadApartmentPlans(row[1]);
-        if (!active() || request !== run || answers.apartmentSelected?.[1] !== row[1]) return;
-        plans = loaded; showOptions();
-        setStatus(plans.length ? '주소에서 아파트를 찾았어요. 등록된 평형 중 선택해 주세요.' : '등록된 평형이 없어요. 기타로 직접 입력해 주세요.');
-      } catch {
-        if (active() && request === run) setStatus('평형을 불러오지 못했어요. 기타로 직접 입력해 주세요.');
-      }
-    }
-    select.addEventListener('change', () => {
-      if (!active()) return;
-      manualChosen = select.value === 'other';
-      if (select.value && !manualChosen) {
-        const sqm = Number.parseFloat(select.value.replace(/,/g, ''));
-        answers.responses['4'] = String(Math.round(sqm / 3.305785 * 10) / 10);
-        answers.planAreaAuto = true; answers.planAreaValue = answers.responses['4']; answers.planAreaSource = select.value;
-      } else { clearPlan(); delete answers.responses['4']; }
-      manual.redraw(); manualPanel.hidden = !manualChosen;
-      clearError(); if (manualChosen) manual.input.focus();
-    });
-    async function matchAddress() {
-      const address = answers.responses['15'];
-      if (!address) { setStatus('주소를 선택하면 아파트와 평형을 자동으로 찾아드려요.'); return; }
-      if (answers.apartmentSelected && (answers.apartmentAddress === address || !answers.apartmentAddress && findAddressCandidates(address, [answers.apartmentSelected]).length === 1)) {
-        showPlans(answers.apartmentSelected); return;
-      }
-      if (answers.apartmentSelected) {
-        clearPlan(); delete answers.responses['4']; delete answers.apartmentSelected; delete answers.apartmentQuery; delete answers.dong; delete answers.apartmentAddress;
-        manualChosen = true; manual.redraw(); showOptions(); saveDraft();
-      }
-      const request = ++run;
-      setStatus('시공장소 주소로 아파트를 찾고 있어요.', true);
-      const stillCurrent = () => active() && request === run && answers.responses['15'] === address;
-      const hasManualArea = () => manual.hasPending() || manualChosen && !!answers.responses['4'];
-      function showMatches(matches) {
-        if (matches.length === 1) { showPlans(matches[0]); return; }
-        setStatus('같은 주소에 여러 단지가 있어요. 해당 아파트를 선택해 주세요.');
-        results.replaceChildren();
-        matches.forEach(row => {
-          const button = el('button', 'search-result'); button.type = 'button';
-          button.appendChild(el('strong', null, row[0])); button.appendChild(el('small', null, row[2]));
-          button.addEventListener('click', () => { if (active()) showPlans(row); }); results.appendChild(button);
-        });
-      }
-      try {
-        const rows = await loadFullDataset(address);
-        if (!stillCurrent()) return;
-        const matches = findAddressCandidates(address, rows);
-        if (matches.length) { showMatches(matches); return; }
-        // Manual entry stays usable while complete coverage and newer live records are checked.
-        setStatus('이 주소에 등록된 아파트를 찾지 못했어요. 기타로 공급면적을 입력해 주세요.');
-        const allRows = await loadFullDataset();
-        if (!stillCurrent()) return;
-        const allMatches = allRows === rows ? [] : findAddressCandidates(address, allRows);
-        if (allMatches.length) { showMatches(allMatches); return; }
-        if (hasManualArea()) return;
-        void loadLiveDataset().then(liveRows => {
-          if (!stillCurrent() || hasManualArea() || liveRows === allRows) return;
-          const liveMatches = findAddressCandidates(address, liveRows);
-          if (liveMatches.length) showMatches(liveMatches);
-        }).catch(() => { /* Keep manual entry available if the optional live check fails. */ });
-      } catch { if (stillCurrent()) setStatus('아파트를 조회하지 못했어요. 기타로 공급면적을 직접 입력해 주세요.'); }
-    }
-    showOptions(); matchAddress();
+  function renderResidentialArea(question, target, addressDetail) {
+    manualAreaField(question, target, () => 'pyeong');
+    if (addressDetail) target.appendChild(addressDetail);
   }
 
   function consultationAvailability() {
@@ -2075,7 +1908,7 @@
       block.setAttribute('tabindex', '-1');
       block.setAttribute('aria-describedby', 'form-error');
       const inlineArea = current === 'contact' && ['4','area'].includes(String(question.id));
-      block.appendChild(el('legend', null, (inlineArea ? (answers.type === '주거 공간' ? '아파트·공급평형' : '상세주소·실면적') : question.question) + (question.isRequired ? ' *' : ' · 선택')));
+      block.appendChild(el('legend', null, (inlineArea ? (answers.type === '주거 공간' ? '공급평형' : '상세주소·실면적') : question.question) + (question.isRequired ? ' *' : ' · 선택')));
       renderQuestion(question, block, inlineArea ? addressDetail : null);
       if (String(question.id) === '15') addressDetail = block.querySelector('.address-detail-field');
       grid.appendChild(block);
@@ -2089,7 +1922,6 @@
         ? '선택한 요일마다 오전 또는 오후를 선택해 주세요.' : '';
     }
     const value = response(question);
-    if (String(question.id) === '4' && stage.querySelector('#answer-4')?.getAttribute('data-unconfirmed') === 'true') return '공급면적을 입력한 뒤 선택 버튼을 눌러 주세요.';
     if (['21', 'budget'].includes(String(question.id))) {
       if (!value || ['아직 정하지 않았어요', 'undecided'].includes(value)) return '예산 구간을 선택해 주세요.';
       if (question.id === 'budget' && value === '기타(직접입력)') return '예산을 직접 입력해 주세요.';
@@ -2106,7 +1938,7 @@
       if (localDateOf(new Date(year, month - 1, day)) !== value) return '올바른 날짜를 선택해 주세요.';
     }
     if (question.questionType === 'phonenumber' && !/^01\d-?\d{3,4}-?\d{4}$/.test(String(value).replace(/\s/g, ''))) return '연락 가능한 휴대전화 번호를 입력해 주세요.';
-    if (question.questionType === 'number' && (question.id === 'system_ac_count' ? !/^[1-9]\d*$/.test(value) : !/^\d+(?:\.\d+)?$/.test(value) || Number(value) <= 0)) return '0보다 큰 숫자를 입력해 주세요. 설치 대수는 정수여야 합니다.';
+    if (question.questionType === 'number' && (question.id === 'system_ac_count' ? !/^[1-9]\d*$/.test(value) : !/^\d+(?:\.\d+)?$/.test(value) || !Number.isFinite(Number(value)) || Number(value) <= 0)) return '0보다 큰 숫자를 입력해 주세요. 설치 대수는 정수여야 합니다.';
     if (question.id === 'requestNote' && String(value).trim().length < 10) return '요청사항은 10자 이상 입력해 주세요.';
     return '';
   }
