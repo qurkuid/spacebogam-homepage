@@ -92,7 +92,6 @@ function fillResidential(h, { detail = '' } = {}) {
   h.input('10', '010-0000-0000');
   h.input('15', '부산광역시 연제구 해맞이로 23');
   h.input('4', '34.5');
-  h.stage.querySelector('#answer-4-confirm').click();
   if (detail) h.input('8', detail);
   h.input('currentState', 'vacant');
   h.next();
@@ -233,7 +232,6 @@ async function run() {
   payloadHarness.stage.querySelector('.consent').querySelector('input').change(true);
   payloadHarness.nodes.back.click();
   payloadHarness.input('4', '34.5');
-  payloadHarness.stage.querySelector('#answer-4-confirm').click();
   const payload = payloadHarness.api.payload(null);
   assert.equal(payload.type, 'residential');
   assert.equal(payload.filePath, null);
@@ -243,13 +241,17 @@ async function run() {
   assert.equal(payload.answers['4'], '34.5');
   const area = payloadHarness.api.group().find(q => String(q.id) === '4');
   assert.equal(area.isRequired, true);
-  for (const value of ['0', 'abc']) {
+  assert.equal(payloadHarness.stage.querySelector('#answer-4').placeholder, '공급평수');
+  assert.equal(payloadHarness.stage.querySelector('#answer-4').inputMode, 'decimal');
+  assert.equal(payloadHarness.stage.querySelector('#apartment-area'), null);
+  assert.equal(payloadHarness.stage.querySelector('#answer-4-confirm'), null);
+  for (const value of ['0', 'abc', '9'.repeat(400)]) {
     payloadHarness.input('4', value);
-    payloadHarness.stage.querySelector('#answer-4-confirm').click();
-    assert.equal(payloadHarness.api.answers().responses['4'], '34.5', 'invalid area does not overwrite confirmed answer: ' + value);
+    payloadHarness.next();
+    assert.equal(payloadHarness.api.current(), 'contact', 'invalid area must block the next step');
     assert.equal(payloadHarness.stage.querySelector('#answer-4').getAttribute('aria-invalid'), 'true');
   }
-  payloadHarness.stage.querySelector('#apartment-area').change('');
+  payloadHarness.input('4', '');
   assert.match(payloadHarness.api.validate(area), /공급평형/);
   assert.equal(payloadHarness.api.payload(null).answers['4'], undefined);
   assert.deepEqual(Array.from(payload.answers['12']), ['거실']);
@@ -275,7 +277,6 @@ async function run() {
   assert.equal(undecided.api.current(), 'contact');
   assert.match(undecided.error(), /공급평형/);
   undecided.input('4', '34');
-  undecided.stage.querySelector('#answer-4-confirm').click();
   undecided.next();
   const budget = undecided.api.group().find(q => String(q.id) === '21');
   assert.equal(budget.isRequired, true);
