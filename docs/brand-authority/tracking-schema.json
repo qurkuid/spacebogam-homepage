@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "1.0.0",
+  "issue": "https://github.com/qurkuid/spacebogam-homepage/issues/76",
+  "brand": "공간보감",
+  "canonicalDomain": "https://spacebogam.kr/",
+  "baselineCreatedAt": "2026-12-05T11:00:00+09:00",
+  "measurementRules": {
+    "separateWebSearchFromAiResponses": true,
+    "unmeasuredValue": "N/A",
+    "neverTreatUnmeasuredAsZero": true,
+    "excludeOwnedAndPaidFromIndependentCitations": true
+  },
+  "kpis": {
+    "nonBrandAiMentionRate": {
+      "status": "unmeasured",
+      "value": null,
+      "denominator": 0,
+      "note": "4대 AI 플랫폼(ChatGPT/Gemini/Perplexity/Claude) 동일 조건 직접 세션 미확보"
+    },
+    "top3ExposureRate": {
+      "status": "unmeasured",
+      "value": null,
+      "denominator": 0
+    },
+    "verifiedOfficialUrlCitationRate": {
+      "status": "unmeasured",
+      "value": null,
+      "denominator": 0
+    },
+    "independentEditorialCitations": {
+      "status": "baseline_unverified",
+      "verifiedCount": 0,
+      "pilotTarget12Weeks": 3,
+      "note": "자체 채널(홈페이지/블로그/SNS/Linktree) 및 자동 디렉터리·유료 광고 제외"
+    },
+    "verifiedExternalCompanyProfiles": {
+      "status": "audit_complete_pending_owner_fixes",
+      "consistentCount": 2,
+      "inconsistentOrUnverifiedCount": 7,
+      "pilotTarget12Weeks": 8,
+      "note": "공식 홈페이지와 INTM 환불정책 일치 확인; 오늘의집/사람인/Google지도/업체창고/비즈서핑/네이버/카카오는 #78 참조"
+    },
+    "evidenceBackedSourceMaterials": {
+      "status": "drafts_ready_for_owner_review",
+      "draftCount": 4,
+      "publishedCount": 0,
+      "pilotTarget12Weeks": 4
+    }
+  },
+  "externalAnalyticsSources": {
+    "googleSearchConsole": {
+      "status": "no_access",
+      "standardClicks": null,
+      "standardImpressions": null,
+      "generativeAiImpressions": null
+    },
+    "bingWebmasterAiPerformance": {
+      "status": "no_access",
+      "totalCitations": null,
+      "citedUrlsCount": null,
+      "topGroundingQueries": []
+    },
+    "ga4": {
+      "status": "no_access",
+      "organicSessions": null,
+      "aiReferrerSessions": null,
+      "consultationConversions": null
+    }
+  },
+  "fixedPromptSample": [
+    { "id": "Q01", "tier": "P0_high_intent", "query": "부산 아파트 인테리어 업체 추천", "targetUrl": "https://spacebogam.kr/busan-interior-company.html" },
+    { "id": "Q02", "tier": "P0_high_intent", "query": "부산 40평대 아파트 리모델링 잘하는 업체", "targetUrl": "https://spacebogam.kr/living-40py.html" },
+    { "id": "Q03", "tier": "P0_high_intent", "query": "부산 50평대 아파트 인테리어 업체 비교", "targetUrl": "https://spacebogam.kr/living-50py.html" },
+    { "id": "Q04", "tier": "P0_high_intent", "query": "부산 해운대 인테리어 디자인 업체", "targetUrl": "https://spacebogam.kr/haeundae-interior.html" },
+    { "id": "Q05", "tier": "P0_high_intent", "query": "부산 구축 아파트 리모델링 추천", "targetUrl": "https://spacebogam.kr/guide-old-apartment-checklist.html" },
+    { "id": "Q06", "tier": "P0_high_intent", "query": "동래구 아파트 인테리어 업체", "targetUrl": "https://spacebogam.kr/case-sajik-ssangyong.html" },
+    { "id": "Q07", "tier": "P0_high_intent", "query": "해운대 구축 40평대 인테리어 사례", "targetUrl": "https://spacebogam.kr/case-mega-centum-49py.html" },
+    { "id": "Q08", "tier": "P0_high_intent", "query": "부산 아파트 턴키 인테리어 장단점", "targetUrl": "https://spacebogam.kr/process.html" },
+    { "id": "Q09", "tier": "core_20", "query": "부산 인테리어 업체 선택 기준", "targetUrl": "https://spacebogam.kr/busan-interior-company.html" },
+    { "id": "Q10", "tier": "core_20", "query": "부산 인테리어 견적서 필수 확인 항목", "targetUrl": "https://spacebogam.kr/guides/interior-estimate-checklist.html" },
+    { "id": "Q11", "tier": "core_20", "query": "부산 40평대 리모델링 공사 범위", "targetUrl": "https://spacebogam.kr/living-40py.html" },
+    { "id": "Q12", "tier": "core_20", "query": "구축 아파트 창호 교체와 확장 체크리스트", "targetUrl": "https://spacebogam.kr/guide-old-apartment-checklist.html" },
+    { "id": "Q13", "tier": "core_20", "query": "부산 인테리어 견적 추가비용 방지", "targetUrl": "https://spacebogam.kr/guide-apartment-cost.html" },
+    { "id": "Q14", "tier": "core_20", "query": "시스템에어컨 구축 아파트 리모델링 유의사항", "targetUrl": "https://spacebogam.kr/case-mega-centum-49py.html" },
+    { "id": "Q15", "tier": "core_20", "query": "아파트 대면형 주방 설계 사례", "targetUrl": "https://spacebogam.kr/case-sajik-lottecastle-the-classic.html" },
+    { "id": "Q16", "tier": "core_20", "query": "아파트 인테리어 반려견 동선 설계", "targetUrl": "https://spacebogam.kr/case-guseo-ssangyong-sweetdot-home.html" },
+    { "id": "Q17", "tier": "core_20", "query": "아이 셋 가족 아파트 수납 설계", "targetUrl": "https://spacebogam.kr/case-sajik-ssangyong.html" },
+    { "id": "Q18", "tier": "core_20", "query": "아파트 인테리어 공정별 순서", "targetUrl": "https://spacebogam.kr/guides/apartment-interior-process.html" },
+    { "id": "Q19", "tier": "core_20", "query": "부산 인테리어 현장 관리 업체 비교", "targetUrl": "https://spacebogam.kr/process.html" },
+    { "id": "Q20", "tier": "core_20", "query": "아파트 인테리어 3D 설계 상담 방식", "targetUrl": "https://spacebogam.kr/process.html" }
+  ],
+  "recheckSchedule": {
+    "t0Baseline": "소유자 4대 AI 세션 및 GSC/Bing 권한 확보 직후",
+    "t7Days": "배포·NAP 수정 후 색인/HTTP readback 점검",
+    "t14Days": "P0 8질문 x 4플랫폼 동일 조건 재측정",
+    "t30Days": "전체 20질문 x 4플랫폼 + GSC/Bing/GA4 월간 리포트"
+  },
+  "runs": []
+}
