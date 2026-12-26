@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "path": "living-40py.html",
+      "before_sha256": "19095e725eacdbcfe523fc743dcf17e7297e3631792262703bcec258ad16999c",
+      "after_sha256": "65255242a0b3aab6f2895bab8d8448e4c93b331d31c09841b289fc4afb54f03a"
+    },
+    {
+      "path": "haeundae-interior.html",
+      "before_sha256": "d36dcbee690f69800ec6aced0f681d4ce48adb3a08c97f549518f4b8c31c1340",
+      "after_sha256": "36693623789fad1180f230dbde027600963b9ba7c285f0230346c79b24f43cc2"
+    },
+    {
+      "path": "sitemap.xml",
+      "before_sha256": "90d6bec8f3ceacae634ce70da1f0316879b0ef6dbb06a7d553505795a0102ce0",
+      "after_sha256": "dbdf6641c8f5a2183e4c6430b7844a55f9446a7142b68a1c2963cf7f67c19a88"
+    }
+  ]
+}
