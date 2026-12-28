@@ -1,107 +1,87 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const canvasScales = [];
-
-class Element {
-  constructor(tag = 'div') {
-    this.tag = tag;
-    this.children = [];
-    this.listeners = {};
-    this.attributes = {};
-    this.style = {};
-    this.className = '';
-    this.textContent = '';
-    this.value = '';
-  }
-  appendChild(child) { this.children.push(child); child.parent = this; return child; }
-  replaceChildren(...children) { this.children = []; children.forEach(child => this.appendChild(child)); }
-  remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
-  setAttribute(name, value) { this.attributes[name] = value; }
-  removeAttribute(name) { delete this.attributes[name]; }
-  getAttribute(name) { return this.attributes[name]; }
-  addEventListener(name, listener) { this.listeners[name] = listener; }
-  click() { this.listeners.click?.({ preventDefault() {} }); }
-  input(value) {
-    this.value = value;
-    for (let node = this; node; node = node.parent) node.listeners.input?.({ target: this });
-  }
-  change(value) { if (this.type === 'checkbox') this.checked = value; else this.value = value; this.listeners.change?.({}); }
-  showModal() { this.open = true; }
-  close() { this.open = false; this.listeners.close?.({}); }
-  focus() { this.focused = true; }
-  matches(selector) {
-    return this.tag === 'select' || selector.includes(`input[type="${this.type}"]`);
-  }
-  getContext() { return { fillRect() {}, translate() {}, scale(x, y) { canvasScales.push([x, y]); }, drawImage() {} }; }
-  toBlob(callback, type) { callback(new Blob(['flipped-image'], { type })); }
-  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
-  querySelectorAll(selector) {
-    const fieldset = selector.match(/^\[data-question-id="([^"]+)"\]$/);
-    const match = node => fieldset ? node.attributes['data-question-id'] === fieldset[1]
-      : selector === '[aria-invalid]' ? 'aria-invalid' in node.attributes
-      : selector.startsWith('#') ? node.id === selector.slice(1)
-      : /^[a-z0-9,]+$/.test(selector) ? selector.split(',').includes(node.tag)
-      : selector === '.input-row input' ? node.tag === 'input' && node.parent?.className === 'input-row'
-        : node.className.split(' ').includes(selector.slice(1));
-    const result = [];
-    const visit = node => node.children.forEach(child => { if (match(child)) result.push(child); visit(child); });
-    visit(this);
-    return result;
-  }
-}
-
-
-const root = path.join(__dirname, '../reports/consultation-step-prototype-20260928');
-const read = name => fs.readFileSync(path.join(root, name), 'utf8');
-function storage() { const values = new Map(); return { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) }; }
-function harness({ session = storage(), fetch, search = '?utm_campaign=grouped_qa', gtag } = {}) {
-  const nodes = Object.fromEntries(['stage','next','back','skip','restart','progress-fill','kakao-quick-consultation'].map(id => [id, new Element()]));
-  const progress = new Element();
-  const context = { document: {
-    documentElement: { dataset: {} }, getElementById: id => nodes[id], querySelector: selector => selector === '.progress' ? progress : null,
-    createElement: tag => new Element(tag), createTextNode: value => Object.assign(new Element('#text'), { textContent: value }), head: new Element('head')
-  }, window: { SB_APT_INDEX: [], SB_APT_DONGS: {qa:['111동']}, scrolls: [], scrollTo(value) { this.scrolls.push(value); }, addEventListener() {} }, location: { search, pathname: '/consultation/', href: 'http://localhost/consultation/?is_test=1' },
-    innerWidth: 390, sessionStorage: session, localStorage: storage(), URLSearchParams, Blob, FormData, AbortController,
-    setTimeout, clearTimeout, fetch, gtag, crypto: require('node:crypto').webcrypto,
-    createImageBitmap: async () => ({ width: 100, height: 80, close() {} }),
-    URL: { createObjectURL: file => 'blob:test/' + file.name, revokeObjectURL() {} }
-  };
-  vm.runInNewContext(read('consultation-questions.js'), context);
-  const source = read('flow.js').replace(/\}\)\(\);\s*$/, `window.test = {
-    answers: () => answers, current: () => current, index: () => questionIndex, questions: questionList, group: groupQuestions,
-    payload: submissionPayload, render, validate: questionError, save: saveDraft,
-    plan: openPlanPreview, image: imageForSubmission, dong: renderDong, submit: submitConsultation, pending: () => pendingBody
-  };})();`);
-  vm.runInNewContext(source, context);
-  const api = context.window.test;
-  const stage = nodes.stage;
-  const all = predicate => { const found = []; const visit = node => { if (predicate(node)) found.push(node); node.children.forEach(visit); }; visit(stage); return found; };
-  return { context, nodes, api, all, stage, next: () => nodes.next.click(), title: () => stage.children[1].textContent,
-    input: (id, value) => { const field = all(node => node.id === 'answer-' + id)[0]; assert.ok(field, 'input ' + id); field.type === 'select' || field.tag === 'select' ? field.change(value) : field.input(value); },
-    button: text => { const button = all(node => node.tag === 'button' && (node.textContent === text || node.children.some(child => child.textContent === text)))[0]; assert.ok(button, text); button.click(); },
-    error: () => stage.querySelector('#form-error')?.textContent
-  };
-}
-const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
-function fillResidential(h, { detail = '' } = {}) {
-  assert.equal(h.api.current(), 'contact');
-  assert.deepEqual(Array.from(h.api.group(), question => String(question.id)), ['13', '10', '15', '4', '5', 'currentState']);
-  h.input('13', '테스트');
-  h.input('10', '010-0000-0000');
-  h.input('15', '부산광역시 연제구 해맞이로 23');
-  h.input('4', '34.5');
-  if (detail) h.input('8', detail);
-  h.input('currentState', 'vacant');
-  h.next();
-  assert.equal(h.api.current(), 'planning');
-  assert.deepEqual(Array.from(h.api.group(), question => String(question.id)).slice(0, 2), ['21', '12']);
-  h.input('21', '5천만~6천만원');
-  h.button('거실');
-}
+const { harness, storage, fillResidential, fillCommercial, settle } = require('./helpers/consultation-two-page');
 
 async function run() {
+  // Run with normal validation, not is_test (which permits incomplete first steps).
+  const search = '?type=residential&sb_area=32';
+  const qaSession = storage();
+  const requests = [];
+  const qaFetch = async (url, options = {}) => {
+    requests.push({ url: String(url), body: options.body });
+    if (String(url).endsWith('/plans')) return { ok: false, status: 502, json: async () => ({}) };
+    return { ok: true, status: 201, json: async () => ({ success: true, consultReqId: 99 }) };
+  };
+  const qa = harness({ search, session: qaSession, fetch: qaFetch });
+  assert.equal(qa.stage.querySelector('#answer-4').value, '32');
+  qa.input('13', '테스트');
+  qa.input('10', '010-0000-0000');
+  qa.input('15', '부산 동래구 사직로 80');
+  qa.api.render(); await settle();
+  assert.equal(qa.stage.querySelector('#answer-4').value, '32', 'first address preserves landing area');
+  qa.input('currentState', 'vacant');
+  qa.next();
+  assert.equal(qa.api.current(), 'planning');
+  qa.input('21', '6천만~7천만원');
+  qa.button('전체 리모델링');
+  qa.stage.querySelector('.consent').querySelector('input').change(true);
+  qa.next(); qa.next(); await settle();
+  assert.equal(qa.api.current(), 'success');
+  assert.equal(requests.some(r => r.url.includes('/plans')), false);
+  const sent = requests.filter(r => r.url.endsWith('/submit'));
+  assert.equal(sent.length, 1);
+  assert.equal(JSON.parse(sent[0].body).answers['4'], '32');
+
+  const saved = storage();
+  const typed = harness({ search, session: saved });
+  typed.input('4', '31.5');
+  typed.input('15', '부산 동래구 사직로 80');
+  typed.api.render(); typed.api.save();
+  const resumed = harness({ search, session: saved });
+  assert.equal(resumed.stage.querySelector('#answer-4').value, '31.5');
+  resumed.input('15', '부산 동래구 사직로 80');
+  resumed.api.render();
+  assert.equal(resumed.api.answers().responses['4'], '31.5');
+  resumed.input('15', '부산 연제구 해맞이로 23');
+  resumed.api.render(); resumed.api.save();
+  assert.equal(resumed.stage.querySelector('#answer-4').value, '', 'new address clears old property area');
+  assert.equal(harness({ search, session: saved }).stage.querySelector('#answer-4').value, '');
+  for (const value of ['0', '-1', '1e5', '32평', '9'.repeat(400)]) {
+    assert.equal(harness({ search: '?sb_area=' + value }).api.answers().responses['4'], undefined);
+  }
+  assert.equal(harness({ search: '?type=commercial&sb_area=32' }).api.answers().responses['4'], undefined);
+
+  const blocked = harness({ fetch(url, options) {
+    if (String(url).includes('/funnel-events')) throw new Error('measurement blocked');
+    return qaFetch(url, options);
+  }});
+  Object.defineProperty(blocked.context.window, 'wcs', { get() { throw new Error('SDK unavailable'); } });
+  fillResidential(blocked);
+  blocked.stage.querySelector('.consent').querySelector('input').change(true);
+  blocked.next(); await settle();
+  assert.equal(blocked.api.current(), 'success');
+  assert.equal(blocked.api.answers().receiptId, 99);
+  assert.equal(blocked.api.pending(), null);
+  assert.equal(requests.filter(r => r.url.endsWith('/submit')).length, 2);
+
+  for (const [status, error, expected] of [
+    [400, '평형을 확인해주세요.', /공급평수/],
+    [400, 'internal debug text', /입력 내용을 확인/],
+    [401, '인증 만료', /카카오.*다시 로그인/],
+    [429, '', /요청이 많습니다/]
+  ]) {
+    const failed = harness({ fetch: async url => String(url).endsWith('/submit')
+      ? { ok: false, status, json: async () => ({ success: false, error }) }
+      : { ok: true } });
+    if (status === 401) failed.context.window.SB_CONSULTATION.applyKakaoProfile({}, 'expired-grant');
+    fillResidential(failed);
+    failed.stage.querySelector('.consent').querySelector('input').change(true);
+    failed.next(); await settle();
+    assert.match(failed.error(), expected);
+    assert.doesNotMatch(failed.error(), /internal debug text/);
+    assert.equal(failed.api.pending(), null);
+    assert.equal(failed.nodes.back.disabled, false);
+  }
+
   const occupancy = harness({ search: '?is_test=1' });
   const stateOptions = () => occupancy.stage.querySelector('#answer-currentState').children.map(option => option.textContent);
   assert.deepEqual(stateOptions(), ['선택해 주세요', '공실', '세입자 거주중(실측가능)', '세입자 거주중(실측불가)', '현재 거주중']);
@@ -420,17 +400,7 @@ async function run() {
   assert.equal(leadSuccessEvents[0][2].event_id, 'new-event');
 
   const commercial = harness({ search: '?type=commercial&is_test=1' });
-  assert.equal(commercial.api.current(), 'contact');
-  for (const [id,value] of Object.entries({13:'테스트',10:'010-0000-0000',15:'부산 연제구 후보지',8:'2층',area:'35',5:'2099-11-01',currentState:'vacant'})) commercial.input(id,value);
-  commercial.next();
-  assert.equal(commercial.api.current(), 'planning');
-  const commercialValues = { name:'테스트', phone:'010-0000-0000', vertical:'shop', address:'부산 연제구 후보지', area:'35', currentState:'vacant', openDate:'2099-11-15', budget:'50_100m', callbackTime:'weekday_pm', requestNote:'브랜드 동선과 진열 효율을 함께 상담하고 싶습니다', previousUse:'의류 매장' };
-  const commercialChoices = { leaseStatus:'현장 검토 중', workScope:'전체 공사', permitStatus:'아직 확인 전', drawingStatus:'도면이 없어요', facilityNeeds:'아직 몰라요' };
-  for (const [id, value] of Object.entries(commercialValues)) {
-    if (['name','phone','address','currentState','area'].includes(id)) continue;
-    commercial.input(id, value);
-  }
-  for (const label of Object.values(commercialChoices)) commercial.button(label);
+  fillCommercial(commercial);
   const commercialPayload = commercial.api.payload(null);
   assert.equal(commercialPayload.type, 'commercial');
   assert.equal(commercialPayload.marketingAttribution.form_contract, undefined);

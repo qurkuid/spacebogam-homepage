@@ -190,6 +190,10 @@
     return JSON.stringify({ ...JSON.parse(pendingBody), metaMatching: metaMatchingPayload() });
   }
   function funnel(name, detail = {}) {
+    // An in-app browser or extension can throw synchronously before fetch returns a promise.
+    try { sendFunnel(name, detail); } catch { /* Optional analytics must not stop submission. */ }
+  }
+  function sendFunnel(name, detail) {
     if (typeof fetch !== 'function') return;
     const data = { eventId: eventIds[name] || id(), clientId, sessionId, eventName: name, pagePath: location.pathname, pageTitle: document.title, occurredAt: new Date().toISOString(), experimentId: 'homepage_headline_v1', experimentVariant: stored(sessionStorage, 'spacebogam_homepage_headline_v1_variant') || '', placement: trackingValue('placement').slice(0, 100), ctaLocation: detail.step || '', ctaText: detail.action || '', pageVariant: params.get('page_variant') || '', deviceType: innerWidth < 768 ? 'mobile' : innerWidth < 1024 ? 'tablet' : 'desktop', isTest: isTestTraffic() };
     ['utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm'].forEach((field, index) => { data[field] = trackingValue(['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'][index]); });
@@ -198,7 +202,7 @@
       .then(response => {
         if (!response.ok && attempt === 0 && (response.status === 429 || response.status >= 500)) return send(1);
       }).catch(() => { if (attempt === 0) return send(1); });
-    void send();
+    void send().catch(() => {});
   }
   // Two-page progress contract. Only fixed route/step labels, never field values.
   const progressStateKey = 'spacebogam.consultationApply.progress.v2';
@@ -1768,6 +1772,24 @@
     finally { clearTimeout(timer); }
   }
 
+  function trackReceipt(result) {
+    trackSubmission(result);
+    const conversionId = result.leadEventId || eventIds.lead_submit_success;
+    const conversionKey = 'spacebogam.conversion.' + conversionId;
+    if (!result.duplicate && !isTestTraffic() && stored(sessionStorage, conversionKey) !== 'true') {
+      trackNaverLead(conversionId);
+      try { sessionStorage.setItem(conversionKey, 'true'); } catch {}
+    }
+  }
+
+  // Only show known public validation guidance, never arbitrary server error text.
+  const contactErrors = new Map([
+    ['연락처를 확인해주세요.', '이전 단계에서 휴대전화 번호를 확인해 주세요.'],
+    ['평형을 확인해주세요.', '이전 단계에서 공급평수를 확인해 주세요.'],
+    ['공사 항목을 확인해주세요.', '공사 범위를 다시 선택해 주세요.'],
+    ['필수 상담 정보를 모두 입력해주세요.', '연락처, 주소, 공급평수, 예산과 공사 범위를 확인해 주세요.']
+  ]);
+
   async function submitConsultation() {
     if (!answers.consent) { showError('개인정보 수집·이용 동의가 필요합니다.'); return; }
     if (submitting || submitted) return;
@@ -1783,7 +1805,9 @@
     trackProgress('submit_attempt', { submitAttempt: submitAttempts });
     trackAction('consult_submit_attempt', { attempt_number: submitAttempts });
     let phase = 'upload';
+    let receipt;
     let responseStatus = 0;
+    let guidance = '';
     const delayed = setTimeout(() => showError('접수 결과를 기다리고 있습니다. 중복 신청하지 않고 잠시만 기다려 주세요.'), 8000);
     try {
       let filePath = null;
@@ -1813,28 +1837,14 @@
       });
       responseStatus = response.status;
       const result = response.data;
-      if (!response.ok || result.success !== true || !Number.isInteger(Number(result.consultReqId)) || Number(result.consultReqId) <= 0) {
-        if (response.status >= 400 && response.status < 500) pendingBody = null;
-        throw new Error(response.status === 429 ? '요청이 많습니다. 잠시 후 다시 확인해 주세요.' : '접수 결과를 확인하지 못했습니다. 다시 확인해 주세요.');
+      if (!response.ok || result?.success !== true || !Number.isInteger(Number(result.consultReqId)) || Number(result.consultReqId) <= 0) {
+        if (response.status === 400) guidance = contactErrors.get(result?.error) || '';
+        if (response.status === 401 && JSON.parse(pendingBody).kakaoGrant) {
+          guidance = '카카오 인증이 만료되었습니다. 이전 단계에서 카카오로 다시 로그인해 주세요.';
+        }
+        throw new Error('Unconfirmed consultation');
       }
-      submitted = true;
-      clearDraft();
-      uncertainSubmission = false;
-      pendingBody = null;
-      answers.receiptId = result.consultReqId;
-      answers.portalPath = result.portalPath;
-      trackSubmission(result);
-      const conversionId = result.leadEventId || eventIds.lead_submit_success;
-      const conversionKey = 'spacebogam.conversion.' + conversionId;
-      if (!result.duplicate && !isTestTraffic() && stored(sessionStorage, conversionKey) !== 'true') {
-        trackNaverLead(conversionId);
-        try { sessionStorage.setItem(conversionKey, 'true'); } catch {}
-      }
-      trackStep('complete');
-      try { sessionStorage.removeItem(eventKey); } catch {}
-      current = 'success';
-      trackProgress('success');
-      render();
+      receipt = result;
     } catch (error) {
       responseStatus = responseStatus || error.responseStatus || 0;
       if (phase === 'submit' && responseStatus >= 400 && responseStatus < 500) pendingBody = null;
@@ -1845,20 +1855,45 @@
       funnel('lead_submit_error', { step: 'planning', action: 'submission_failed' });
       trackProgress('submit_failure', { submitAttempt: submitAttempts, httpStatus: responseStatus,
         errorType: error.name === 'AbortError' ? 'timeout' : phase === 'upload' ? 'upload' : responseStatus ? 'http' : 'network' });
-      showError(uncertainSubmission
+      showError(guidance || (uncertainSubmission
         ? '접수 결과 확인이 지연되고 있습니다. 아래 버튼으로 같은 신청의 결과를 다시 확인해 주세요. 중복으로 접수되지 않습니다.'
         : phase === 'upload' ? '도면을 가져오거나 업로드하지 못했습니다. 도면 파일을 다시 선택한 뒤 시도해 주세요.'
-          : responseStatus === 429 ? '요청이 많습니다. 잠시 후 다시 접수해 주세요.' : '접수하지 못했습니다. 입력 내용을 확인하고 다시 시도해 주세요.');
+          : responseStatus === 429 ? '요청이 많습니다. 잠시 후 다시 접수해 주세요.' : '접수하지 못했습니다. 입력 내용을 확인하고 다시 시도해 주세요.'));
+      // Reuse the site's contact destination, with no form content or customer identifiers.
+      const help = document.getElementById('consultation-help');
+      const box = stage.querySelector('#form-error');
+      if (help?.href && box) {
+        const link = el('a', 'manual-option', '카카오톡으로 접수 여부 문의하기');
+        link.href = help.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        box.appendChild(link);
+      }
       next.disabled = false;
       next.textContent = uncertainSubmission ? '접수 결과 다시 확인하기 →' : '다시 접수하기 →';
       stage.querySelectorAll('button,input,select,textarea').forEach(input => { input.disabled = uncertainSubmission; });
+      return;
     } finally {
       clearTimeout(delayed);
       submitting = false;
-      saveDraft();
+      if (!receipt) saveDraft();
       back.disabled = uncertainSubmission;
       document.getElementById('restart').disabled = uncertainSubmission;
     }
+
+    // No exception after a confirmed receipt should be reported as a failed POST.
+    submitted = true;
+    clearDraft();
+    uncertainSubmission = false;
+    pendingBody = null;
+    answers.receiptId = receipt.consultReqId;
+    answers.portalPath = receipt.portalPath;
+    try { trackReceipt(receipt); } catch { /* The server has already stored this receipt. */ }
+    trackStep('complete');
+    try { sessionStorage.removeItem(eventKey); } catch {}
+    current = 'success';
+    trackProgress('success');
+    render();
   }
 
   function localDate() {
@@ -2163,7 +2198,15 @@
   questions = effectiveQuestions(window.SB_CONSULTATION_QUESTIONS.residential);
   if (params.get('type') === 'commercial') answers.type = '상업 공간';
   restoreDraft();
-  if (current === 'intro') current = 'contact';
+  if (current === 'intro') {
+    // Only seed a fresh form. Even a deliberately cleared draft takes precedence.
+    const area = (params.get('sb_area') || '').trim();
+    if (answers.type === '주거 공간' && /^\d+(?:\.\d+)?$/.test(area) &&
+        Number.isFinite(Number(area)) && Number(area) > 0) {
+      answers.responses['4'] = area;
+    }
+    current = 'contact';
+  }
   applyCommercialDefaults();
   if (answers.apartmentSelected && current === 'planReview') startLookup(answers.apartmentQuery || answers.address);
   // Persist once after field handlers have updated answers. Change-only controls also
